@@ -1,8 +1,8 @@
 
 import os
 import re
-import base64
-from datetime import datetime
+import json
+import uuid
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -11,6 +11,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import Q
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from .models import (
     Property,
@@ -28,7 +31,6 @@ from users.models import CustomUser
 def property_list(request):
     properties = Property.objects.filter(status='available')
 
-    # Text search
     q = request.GET.get('q')
     if q:
         properties = properties.filter(
@@ -38,7 +40,6 @@ def property_list(request):
             | Q(estate__icontains=q)
         )
 
-    # Filters
     county = request.GET.get('county')
     if county:
         properties = properties.filter(county__iexact=county)
@@ -71,16 +72,13 @@ def property_list(request):
     if bathrooms and bathrooms != 'any':
         properties = properties.filter(bathrooms=bathrooms)
 
-    # Filter by multiple amenities
     selected_amenities = request.GET.getlist('amenities')
     for amenity_id in selected_amenities:
         properties = properties.filter(amenities__id=amenity_id)
 
-    amenities = Amenity.objects.all()
-
     context = {
         'properties': properties.distinct(),
-        'amenities': amenities,
+        'amenities': Amenity.objects.all(),
         'categories': Property.CATEGORY_CHOICES,
         'params': request.GET,
     }
@@ -91,7 +89,6 @@ def property_list(request):
 def property_detail(request, pk):
     property_obj = get_object_or_404(Property, pk=pk)
 
-    # Check favorite status
     is_favorite = False
     if request.user.is_authenticated:
         is_favorite = Favorite.objects.filter(
@@ -101,10 +98,11 @@ def property_detail(request, pk):
 
     reviews = Review.objects.filter(property=property_obj)
 
-    # Calculate average rating
     rating_avg = 0
     if reviews.exists():
-        rating_avg = sum(review.rating for review in reviews) / reviews.count()
+        rating_avg = sum(
+            review.rating for review in reviews
+        ) / reviews.count()
 
     context = {
         'property': property_obj,
@@ -151,7 +149,6 @@ def property_create(request):
         nearby_shopping = request.POST.get('nearby_shopping', '')
         nearby_bus_stops = request.POST.get('nearby_bus_stops', '')
 
-        # Default coordinates if none are supplied
         latitude = request.POST.get('latitude') or -1.2921
         longitude = request.POST.get('longitude') or 36.8219
 
@@ -182,13 +179,9 @@ def property_create(request):
             status='pending',
         )
 
-        # Save selected amenities
         amenity_ids = request.POST.getlist('amenities')
         property_obj.amenities.set(amenity_ids)
 
-        # Save uploaded property images
-        # The HTML form must use enctype="multipart/form-data"
-        # and the file input must have name="images".
         images = request.FILES.getlist('images')
 
         for index, image in enumerate(images):
@@ -205,10 +198,8 @@ def property_create(request):
         )
         return redirect('landlord_dashboard')
 
-    amenities = Amenity.objects.all()
-
     context = {
-        'amenities': amenities,
+        'amenities': Amenity.objects.all(),
         'categories': Property.CATEGORY_CHOICES,
     }
 
@@ -255,34 +246,27 @@ def property_update(request, pk):
         property_obj.video_url = request.POST.get('video_url', '')
         property_obj.house_rules = request.POST.get('house_rules', '')
         property_obj.nearby_schools = request.POST.get(
-            'nearby_schools',
-            ''
+            'nearby_schools', ''
         )
         property_obj.nearby_hospitals = request.POST.get(
-            'nearby_hospitals',
-            ''
+            'nearby_hospitals', ''
         )
         property_obj.nearby_shopping = request.POST.get(
-            'nearby_shopping',
-            ''
+            'nearby_shopping', ''
         )
         property_obj.nearby_bus_stops = request.POST.get(
-            'nearby_bus_stops',
-            ''
+            'nearby_bus_stops', ''
         )
 
-        # Update status if the landlord changed availability
         status = request.POST.get('status')
         if status:
             property_obj.status = status
 
         property_obj.save()
 
-        # Update amenities
         amenity_ids = request.POST.getlist('amenities')
         property_obj.amenities.set(amenity_ids)
 
-        # Add any newly uploaded images without deleting existing images
         images = request.FILES.getlist('images')
 
         if images:
@@ -305,11 +289,9 @@ def property_update(request, pk):
         )
         return redirect('landlord_dashboard')
 
-    amenities = Amenity.objects.all()
-
     context = {
         'property': property_obj,
-        'amenities': amenities,
+        'amenities': Amenity.objects.all(),
         'categories': Property.CATEGORY_CHOICES,
     }
 
@@ -350,16 +332,12 @@ def book_viewing(request, pk):
     property_obj = get_object_or_404(Property, pk=pk)
 
     if request.method == 'POST':
-        date = request.POST.get('date')
-        time = request.POST.get('time')
-        message = request.POST.get('message')
-
         Booking.objects.create(
             tenant=request.user,
             property=property_obj,
-            date=date,
-            time=time,
-            message=message,
+            date=request.POST.get('date'),
+            time=request.POST.get('time'),
+            message=request.POST.get('message'),
         )
 
         messages.success(
@@ -378,7 +356,6 @@ def apply_rental(request, pk):
     if request.method == 'POST':
         message = request.POST.get('message')
 
-        # Check whether the user has already applied
         already_applied = Application.objects.filter(
             tenant=request.user,
             property=property_obj
@@ -440,14 +417,11 @@ def add_review(request, pk):
     property_obj = get_object_or_404(Property, pk=pk)
 
     if request.method == 'POST':
-        rating = request.POST.get('rating')
-        review_text = request.POST.get('text')
-
         Review.objects.create(
             tenant=request.user,
             property=property_obj,
-            rating=rating,
-            text=review_text,
+            rating=request.POST.get('rating'),
+            text=request.POST.get('text'),
         )
 
         messages.success(
@@ -538,7 +512,6 @@ def manage_application(request, pk, status):
         application.status = status
         application.save()
 
-        # Update property status if the application is accepted
         if status == 'accepted':
             application.property.status = 'occupied'
             application.property.save()
@@ -551,6 +524,27 @@ def manage_application(request, pk, status):
     return redirect('landlord_dashboard')
 
 
+# ==========================================================
+# PAYHERO PAYMENT INTEGRATION
+# ==========================================================
+
+def get_payhero_headers():
+    token = os.environ.get('PAYHERO_BASIC_AUTH', '').strip()
+
+    if not token:
+        raise ValueError("PAYHERO_BASIC_AUTH is missing.")
+
+    authorization = (
+        token if token.lower().startswith('basic ')
+        else f'Basic {token}'
+    )
+
+    return {
+        'Authorization': authorization,
+        'Content-Type': 'application/json',
+    }
+
+
 @login_required
 def payment_checkout(request, pk=None):
     property_obj = None
@@ -559,6 +553,10 @@ def payment_checkout(request, pk=None):
         property_obj = get_object_or_404(Property, pk=pk)
 
     payment_type = request.GET.get('type', 'rent_deposit')
+
+    if payment_type not in dict(Payment.PAYMENT_TYPES):
+        payment_type = 'rent_deposit'
+
     amount = request.GET.get('amount')
 
     if not amount:
@@ -572,12 +570,16 @@ def payment_checkout(request, pk=None):
             amount = Decimal('1000.00')
 
     if request.method == 'POST':
-        phone_number = request.POST.get('phone_number', '').strip()
-        pay_type = request.POST.get('payment_type', payment_type)
-        pay_amount = request.POST.get('amount', amount)
-        mpesa_code = request.POST.get('mpesa_code', '').strip().upper()
+        phone_number = request.POST.get(
+            'phone_number', ''
+        ).strip()
 
-        # Normalize the Kenyan phone number
+        pay_type = request.POST.get(
+            'payment_type', payment_type
+        )
+
+        pay_amount = request.POST.get('amount', amount)
+
         clean_phone = re.sub(r'\D', '', phone_number)
 
         if clean_phone.startswith('0'):
@@ -592,114 +594,127 @@ def payment_checkout(request, pk=None):
             )
             return redirect(request.path)
 
-        # Validate payment amount
-        try:
-            pay_amount = Decimal(str(pay_amount))
-            if pay_amount <= 0:
-                raise InvalidOperation
-        except (InvalidOperation, TypeError, ValueError):
-            messages.error(request, "Enter a valid payment amount.")
+        if pay_type not in dict(Payment.PAYMENT_TYPES):
+            messages.error(request, "Invalid payment type.")
             return redirect(request.path)
 
-        # Do not generate fake M-Pesa receipt codes.
-        # A payment remains pending until it is verified.
-        payment = Payment.objects.create(
-            user=request.user,
-            property=property_obj,
-            amount=pay_amount,
-            phone_number=clean_phone,
-            mpesa_code=mpesa_code,
-            till_number='5927622',
-            payment_type=pay_type,
-            status='pending',
-        )
+        try:
+            pay_amount = Decimal(str(pay_amount))
 
-        # Optional Daraja STK Push.
-        # A successful API response only means the request was accepted;
-        # it does not prove that the customer completed the payment.
-        daraja_key = os.environ.get('DARAJA_CONSUMER_KEY')
-        daraja_secret = os.environ.get('DARAJA_CONSUMER_SECRET')
-        passkey = os.environ.get('DARAJA_PASSKEY')
+            if (
+                not pay_amount.is_finite()
+                or pay_amount <= 0
+                or pay_amount != pay_amount.to_integral_value()
+            ):
+                raise InvalidOperation
 
-        if daraja_key and daraja_secret and passkey:
-            try:
-                auth_response = requests.get(
-                    'https://api.safaricom.co.ke/oauth/v1/generate'
-                    '?grant_type=client_credentials',
-                    auth=(daraja_key, daraja_secret),
-                    timeout=15,
-                )
-
-                auth_response.raise_for_status()
-                access_token = auth_response.json().get('access_token')
-
-                if not access_token:
-                    raise ValueError("Daraja did not return an access token.")
-
-                timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
-
-                password = base64.b64encode(
-                    f"5927622{passkey}{timestamp}".encode()
-                ).decode()
-
-                stk_payload = {
-                    "BusinessShortCode": "5927622",
-                    "Password": password,
-                    "Timestamp": timestamp,
-                    "TransactionType": "CustomerBuyGoodsOnline",
-                    "Amount": int(pay_amount),
-                    "PartyA": clean_phone,
-                    "PartyB": "5927622",
-                    "PhoneNumber": clean_phone,
-                    "CallBackURL": (
-                        "https://cheremo-nyumbalink.vercel.app/"
-                        "properties/payments/"
-                    ),
-                    "AccountReference": (
-                        f"NL-{property_obj.id if property_obj else payment.id}"
-                    ),
-                    "TransactionDesc": "Cheremo NyumbaLink Payment",
-                }
-
-                stk_response = requests.post(
-                    'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest',
-                    json=stk_payload,
-                    headers={
-                        'Authorization': f'Bearer {access_token}',
-                        'Content-Type': 'application/json',
-                    },
-                    timeout=20,
-                )
-
-                stk_data = stk_response.json()
-
-                if stk_response.status_code == 200:
-                    messages.info(
-                        request,
-                        "Your M-Pesa payment request has been submitted. "
-                        "Complete the prompt on your phone. "
-                        "The payment will remain pending until verified."
-                    )
-                else:
-                    messages.warning(
-                        request,
-                        "The payment request could not be confirmed by "
-                        "Safaricom. Your payment record is pending review."
-                    )
-
-            except (requests.RequestException, ValueError, KeyError) as error:
-                print("Daraja STK Push error:", error)
-
-                messages.warning(
-                    request,
-                    "We could not confirm the STK Push request. "
-                    "Your payment record is pending review."
-                )
-        else:
-            messages.info(
+        except (InvalidOperation, TypeError, ValueError):
+            messages.error(
                 request,
-                "Your payment details have been recorded as pending. "
-                "They must be verified before the payment is marked complete."
+                "Enter a valid whole-number payment amount."
+            )
+            return redirect(request.path)
+
+        basic_auth = os.environ.get('PAYHERO_BASIC_AUTH', '').strip()
+        channel_id = os.environ.get('PAYHERO_CHANNEL_ID', '').strip()
+        callback_url = os.environ.get('PAYHERO_CALLBACK_URL', '').strip()
+
+        if not all([basic_auth, channel_id, callback_url]):
+            messages.error(
+                request,
+                "Payment service is not fully configured. "
+                "Please contact support."
+            )
+            return redirect(request.path)
+
+        payment = None
+
+        try:
+            channel_id = int(channel_id)
+
+            external_reference = (
+                f"NL-{uuid.uuid4().hex[:20].upper()}"
+            )
+
+            payment = Payment.objects.create(
+                user=request.user,
+                property=property_obj,
+                amount=pay_amount,
+                phone_number=clean_phone,
+                mpesa_code='',
+                external_reference=external_reference,
+                till_number='5927622',
+                payment_type=pay_type,
+                status='pending',
+            )
+
+            payload = {
+                'amount': int(pay_amount),
+                'phone_number': clean_phone,
+                'channel_id': channel_id,
+                'provider': 'm-pesa',
+                'external_reference': external_reference,
+                'customer_name': (
+                    request.user.get_full_name()
+                    or request.user.username
+                ),
+                'callback_url': callback_url,
+            }
+
+            response = requests.post(
+                'https://backend.payhero.co.ke/api/v2/payments',
+                json=payload,
+                headers=get_payhero_headers(),
+                timeout=30,
+            )
+
+            response.raise_for_status()
+            result = response.json()
+
+            if not result.get('success'):
+                payment.status = 'failed'
+                payment.save(update_fields=['status'])
+
+                messages.error(
+                    request,
+                    "PayHero could not initiate your payment. "
+                    "Please try again."
+                )
+                return redirect('my_payments')
+
+            payment.payhero_reference = result.get('reference')
+            payment.checkout_request_id = result.get(
+                'CheckoutRequestID'
+            )
+
+            payment.save(
+                update_fields=[
+                    'payhero_reference',
+                    'checkout_request_id',
+                ]
+            )
+
+            messages.success(
+                request,
+                "M-Pesa payment request sent successfully. "
+                "Enter your M-Pesa PIN on your phone to complete payment."
+            )
+
+        except (
+            requests.RequestException,
+            ValueError,
+            TypeError,
+        ) as error:
+            print("PayHero payment initiation error:", error)
+
+            if payment is not None:
+                payment.status = 'failed'
+                payment.save(update_fields=['status'])
+
+            messages.error(
+                request,
+                "We could not initiate your M-Pesa payment. "
+                "Please try again later."
             )
 
         return redirect('my_payments')
@@ -717,6 +732,152 @@ def payment_checkout(request, pk=None):
         'properties/payment_checkout.html',
         context
     )
+
+
+@csrf_exempt
+@require_POST
+def payhero_callback(request):
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+        callback = data.get('response', {})
+
+        external_reference = callback.get('ExternalReference')
+
+        if not external_reference:
+            return JsonResponse(
+                {
+                    'success': False,
+                    'message': 'Missing external reference',
+                },
+                status=400
+            )
+
+        payment = Payment.objects.filter(
+            external_reference=external_reference
+        ).first()
+
+        if not payment:
+            return JsonResponse(
+                {
+                    'success': False,
+                    'message': 'Payment not found',
+                },
+                status=404
+            )
+
+        if payment.status == 'completed':
+            return JsonResponse({'success': True})
+
+        if not payment.payhero_reference:
+            return JsonResponse(
+                {
+                    'success': False,
+                    'message': 'Payment reference is not yet available',
+                },
+                status=503
+            )
+
+        # Verify the transaction directly with PayHero.
+        verification_response = requests.get(
+            'https://backend.payhero.co.ke/api/v2/transaction-status',
+            params={
+                'reference': payment.payhero_reference,
+            },
+            headers=get_payhero_headers(),
+            timeout=20,
+        )
+
+        verification_response.raise_for_status()
+        verification = verification_response.json()
+
+        verified_status = str(
+            verification.get('status', '')
+        ).upper()
+
+        if verified_status == 'FAILED':
+            payment.status = 'failed'
+            payment.save(update_fields=['status'])
+
+            return JsonResponse({'success': True})
+
+        if verified_status != 'SUCCESS':
+            return JsonResponse(
+                {
+                    'success': False,
+                    'message': 'Payment is not yet verified',
+                },
+                status=503
+            )
+
+        # Confirm the callback amount matches the stored payment.
+        callback_amount = Decimal(
+            str(callback.get('Amount', '0'))
+        )
+
+        if callback_amount != payment.amount:
+            return JsonResponse(
+                {
+                    'success': False,
+                    'message': 'Payment amount mismatch',
+                },
+                status=400
+            )
+
+        # Confirm the callback itself reports a successful payment.
+        result_code = callback.get('ResultCode')
+        callback_status = str(
+            callback.get('Status', '')
+        ).lower()
+
+        if str(result_code) != '0' or callback_status != 'success':
+            return JsonResponse(
+                {
+                    'success': False,
+                    'message': 'Callback does not report success',
+                },
+                status=400
+            )
+
+        payment.status = 'completed'
+
+        receipt = callback.get('MpesaReceiptNumber')
+        if receipt:
+            payment.mpesa_code = str(receipt)[:20]
+
+        payment.save(
+            update_fields=[
+                'status',
+                'mpesa_code',
+            ]
+        )
+
+        return JsonResponse({'success': True})
+
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        InvalidOperation,
+        json.JSONDecodeError,
+    ):
+        return JsonResponse(
+            {
+                'success': False,
+                'message': 'Invalid callback data',
+            },
+            status=400
+        )
+
+    except requests.RequestException as error:
+        print("PayHero callback verification error:", error)
+
+        return JsonResponse(
+            {
+                'success': False,
+                'message': 'Payment verification unavailable',
+            },
+            status=503
+        )
 
 
 @login_required

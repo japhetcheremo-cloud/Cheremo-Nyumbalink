@@ -60,7 +60,6 @@ class Property(models.Model):
         ("renovation", "Under Renovation"),
     ]
 
-    # Basic information
     title = models.CharField(max_length=200)
     description = models.TextField()
 
@@ -74,7 +73,6 @@ class Property(models.Model):
         default="Rental"
     )
 
-    # Pricing
     monthly_rent = models.DecimalField(
         max_digits=10,
         decimal_places=2
@@ -91,7 +89,6 @@ class Property(models.Model):
         default=0.00
     )
 
-    # Property specifications
     bedrooms = models.IntegerField(default=0)
     bathrooms = models.IntegerField(default=0)
 
@@ -102,7 +99,6 @@ class Property(models.Model):
 
     floor_number = models.IntegerField(default=0)
 
-    # Location
     county = models.CharField(max_length=100)
     town = models.CharField(max_length=100)
     estate = models.CharField(max_length=100)
@@ -122,7 +118,6 @@ class Property(models.Model):
         null=True
     )
 
-    # Relationships
     amenities = models.ManyToManyField(
         Amenity,
         blank=True
@@ -140,21 +135,18 @@ class Property(models.Model):
         default="pending"
     )
 
-    # Video
     video_url = models.URLField(
         blank=True,
         null=True,
         help_text="YouTube or external video tour URL"
     )
 
-    # House rules
     house_rules = models.TextField(
         blank=True,
         null=True,
         help_text="No pets, late gate entry guidelines, etc."
     )
 
-    # Nearby facilities
     nearby_schools = models.CharField(
         max_length=255,
         blank=True,
@@ -206,7 +198,10 @@ class Property(models.Model):
             "maisonette": "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&q=80&w=800",
             "bungalow": "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&q=80&w=800",
         }
-        return category_fallbacks.get(self.category, "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&q=80&w=800")
+        return category_fallbacks.get(
+            self.category,
+            "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&q=80&w=800"
+        )
 
     @property
     def display_image_url(self):
@@ -443,6 +438,26 @@ class Payment(models.Model):
         null=True
     )
 
+    # PayHero transaction tracking
+    external_reference = models.CharField(
+        max_length=100,
+        unique=True,
+        null=True,
+        blank=True
+    )
+
+    payhero_reference = models.CharField(
+        max_length=100,
+        null=True,
+        blank=True
+    )
+
+    checkout_request_id = models.CharField(
+        max_length=150,
+        null=True,
+        blank=True
+    )
+
     till_number = models.CharField(
         max_length=20,
         default="5927622"
@@ -457,7 +472,7 @@ class Payment(models.Model):
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
-        default="completed"
+        default="pending"
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
