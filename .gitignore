@@ -34,3 +34,12 @@ venv.bak/
 # OS files
 .DS_Store
 Thumbs.db
+.vercel
+.env*
+
+# Local database
+db.sqlite3
+
+# Android Gradle files
+android-app/.gradle/
+
