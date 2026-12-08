@@ -198,6 +198,7 @@ class Property(models.Model):
             "maisonette": "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&q=80&w=800",
             "bungalow": "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&q=80&w=800",
         }
+
         return category_fallbacks.get(
             self.category,
             "https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&q=80&w=800"
@@ -206,11 +207,13 @@ class Property(models.Model):
     @property
     def display_image_url(self):
         feat = self.images.filter(is_featured=True).first() or self.images.first()
+
         if feat and feat.image:
             try:
                 return feat.image.url
             except Exception:
                 pass
+
         return self.default_image_url
 
 
@@ -405,10 +408,17 @@ class Payment(models.Model):
         ("landlord_verification", "Landlord Verification Fee"),
     ]
 
+    PAYMENT_METHODS = [
+        ("payhero", "PayHero STK Push"),
+        ("manual", "Manual M-PESA"),
+    ]
+
     STATUS_CHOICES = [
         ("pending", "Pending M-PESA Confirmation"),
+        ("pending_verification", "Awaiting Admin Verification"),
         ("completed", "Completed"),
         ("failed", "Failed"),
+        ("rejected", "Rejected"),
     ]
 
     user = models.ForeignKey(
@@ -434,6 +444,39 @@ class Payment(models.Model):
 
     mpesa_code = models.CharField(
         max_length=20,
+        blank=True,
+        null=True
+    )
+
+    # Payment method
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PAYMENT_METHODS,
+        default="payhero"
+    )
+
+    # Optional manual payment receipt
+    receipt_image = models.ImageField(
+        upload_to="payment_receipts/",
+        blank=True,
+        null=True
+    )
+
+    # Admin verification tracking
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_payments"
+    )
+
+    reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    admin_note = models.TextField(
         blank=True,
         null=True
     )
@@ -470,7 +513,7 @@ class Payment(models.Model):
     )
 
     status = models.CharField(
-        max_length=20,
+        max_length=30,
         choices=STATUS_CHOICES,
         default="pending"
     )

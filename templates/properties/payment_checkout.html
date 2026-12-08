@@ -7,7 +7,6 @@
 {% block content %}
 <section class="min-h-[85vh] bg-gray-50 py-12 relative overflow-hidden flex items-center justify-center">
 
-    <!-- Decorative background blobs -->
     <div class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-[#00A859] filter blur-[140px] opacity-15"></div>
     <div class="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-brandBlue filter blur-[140px] opacity-15"></div>
 
@@ -38,6 +37,24 @@
                     Secure Payment
                 </span>
             </div>
+
+            <!-- Django Messages -->
+            {% if messages %}
+            <div class="flex flex-col gap-2">
+                {% for message in messages %}
+                <div class="rounded-xl border p-3 text-sm
+                    {% if message.tags == 'success' %}
+                        bg-green-50 border-green-200 text-green-800
+                    {% elif message.tags == 'error' %}
+                        bg-red-50 border-red-200 text-red-800
+                    {% else %}
+                        bg-blue-50 border-blue-200 text-blue-800
+                    {% endif %}">
+                    {{ message }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
 
             <!-- Payment Details -->
             <div class="bg-gray-50 rounded-2xl p-4 border border-gray-200 flex flex-col gap-2">
@@ -71,7 +88,7 @@
                 {% endif %}
             </div>
 
-            <!-- PayHero STK Push -->
+            <!-- METHOD 1: PAYHERO STK PUSH -->
             <div class="bg-gradient-to-r from-[#00A859]/10 to-emerald-50 rounded-2xl p-5 border border-[#00A859]/30 flex flex-col gap-4 shadow-sm">
 
                 <div class="flex items-center gap-2">
@@ -85,19 +102,19 @@
                 </div>
 
                 <p class="text-xs text-gray-600">
-                    Enter your Safaricom phone number and tap the button below.
-                    An M-PESA payment prompt will be sent directly to your phone.
-                    Enter your PIN on your phone to complete the payment.
+                    Enter your Safaricom phone number. An M-PESA payment prompt
+                    will be sent directly to your phone. Enter your PIN on your
+                    phone to complete the payment.
                 </p>
 
                 <form action="" method="POST" id="stk-form" class="flex flex-col gap-3">
                     {% csrf_token %}
 
+                    <input type="hidden" name="payment_method" value="payhero">
                     <input type="hidden" name="payment_type" value="{{ payment_type }}">
                     <input type="hidden" name="amount" value="{{ amount }}">
 
                     <div class="flex flex-col sm:flex-row gap-3">
-
                         <div class="relative flex-grow">
                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-500 font-bold text-xs">
                                 +254
@@ -122,7 +139,6 @@
                             <i class="fa-solid fa-mobile-screen-button text-sm"></i>
                             Prompt M-PESA
                         </button>
-
                     </div>
                 </form>
 
@@ -132,7 +148,7 @@
                 </div>
             </div>
 
-            <!-- Manual Payment Instructions -->
+            <!-- METHOD 2: MANUAL M-PESA -->
             <div class="bg-white rounded-2xl p-5 border border-gray-200 flex flex-col gap-4">
 
                 <div class="flex items-center justify-between">
@@ -156,6 +172,7 @@
                     </button>
                 </div>
 
+                <!-- Till Details -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
 
                     <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
@@ -179,6 +196,7 @@
                     </div>
                 </div>
 
+                <!-- Payment Instructions -->
                 <ol class="list-decimal list-inside text-xs text-gray-600 space-y-1.5 bg-gray-50/50 p-3.5 rounded-xl">
                     <li>Open <strong>M-PESA</strong> on your phone.</li>
                     <li>Select <strong>Lipa na M-PESA</strong>.</li>
@@ -186,12 +204,106 @@
                     <li>Enter Till Number: <strong class="text-brandDark">5927622</strong>.</li>
                     <li>Enter Amount: <strong class="text-[#00A859]">KES {{ amount|floatformat:2 }}</strong>.</li>
                     <li>Enter your PIN on your phone.</li>
+                    <li>Wait for the M-PESA confirmation SMS.</li>
+                    <li>Return here and submit your transaction details below.</li>
                 </ol>
 
-                <p class="text-xs text-gray-500 bg-yellow-50 border border-yellow-200 rounded-xl p-3">
-                    Manual payments are not automatically recorded by the online checkout.
-                    Contact support with your M-PESA receipt for confirmation.
-                </p>
+                <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-3">
+                    <p class="text-xs text-yellow-800 font-semibold">
+                        Important: Your manual payment will remain pending until
+                        an administrator verifies your M-PESA transaction.
+                    </p>
+                </div>
+
+                <!-- Manual Payment Submission Form -->
+                <form
+                    action=""
+                    method="POST"
+                    enctype="multipart/form-data"
+                    id="manual-form"
+                    class="flex flex-col gap-4"
+                >
+                    {% csrf_token %}
+
+                    <input type="hidden" name="payment_method" value="manual">
+                    <input type="hidden" name="payment_type" value="{{ payment_type }}">
+                    <input type="hidden" name="amount" value="{{ amount }}">
+
+                    <div class="flex flex-col gap-1.5">
+                        <label for="manual-phone" class="text-xs font-bold text-gray-700">
+                            M-PESA Phone Number
+                        </label>
+
+                        <input
+                            type="tel"
+                            name="phone_number"
+                            id="manual-phone"
+                            required
+                            placeholder="0719678760 or 254719678760"
+                            value="{{ user.phone|default:'' }}"
+                            class="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#00A859] font-semibold text-gray-800"
+                        >
+
+                        <span class="text-[10px] text-gray-400">
+                            Enter the phone number used to make the payment.
+                        </span>
+                    </div>
+
+                    <div class="flex flex-col gap-1.5">
+                        <label for="mpesa-code" class="text-xs font-bold text-gray-700">
+                            M-PESA Transaction Code
+                        </label>
+
+                        <input
+                            type="text"
+                            name="mpesa_code"
+                            id="mpesa-code"
+                            required
+                            maxlength="20"
+                            minlength="8"
+                            placeholder="e.g. QHX7ABC123"
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            class="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-3 text-sm uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-[#00A859] font-bold text-gray-800"
+                        >
+
+                        <span class="text-[10px] text-gray-400">
+                            Find this code in your M-PESA confirmation SMS.
+                        </span>
+                    </div>
+
+                    <div class="flex flex-col gap-1.5">
+                        <label for="receipt-image" class="text-xs font-bold text-gray-700">
+                            M-PESA Receipt Screenshot (Optional)
+                        </label>
+
+                        <input
+                            type="file"
+                            name="receipt_image"
+                            id="receipt-image"
+                            accept="image/*"
+                            class="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#00A859]"
+                        >
+
+                        <span class="text-[10px] text-gray-400">
+                            Upload a screenshot of your M-PESA confirmation if available. Maximum size: 5 MB.
+                        </span>
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="manual-btn"
+                        class="w-full bg-brandDark hover:bg-gray-800 text-white font-extrabold px-6 py-3.5 rounded-xl transition text-xs shadow-md flex items-center justify-center gap-2"
+                    >
+                        <i class="fa-solid fa-receipt"></i>
+                        Submit Payment for Verification
+                    </button>
+
+                    <p class="text-[10px] text-center text-gray-400">
+                        Submission does not automatically confirm a booking or application.
+                        Your payment must first be verified.
+                    </p>
+                </form>
             </div>
 
             <!-- Footer -->
@@ -218,7 +330,7 @@
             });
     }
 
-    // Prevent accidental repeated submissions.
+    // Prevent repeated PayHero STK submissions.
     document.getElementById("stk-form").addEventListener("submit", function () {
         const button = document.getElementById("stk-btn");
 
@@ -226,6 +338,21 @@
         button.innerHTML =
             '<i class="fa-solid fa-circle-notch fa-spin"></i> Sending Request...';
         button.classList.add("opacity-70", "cursor-not-allowed");
+    });
+
+    // Prevent repeated manual payment submissions.
+    document.getElementById("manual-form").addEventListener("submit", function () {
+        const button = document.getElementById("manual-btn");
+
+        button.disabled = true;
+        button.innerHTML =
+            '<i class="fa-solid fa-circle-notch fa-spin"></i> Submitting Payment...';
+        button.classList.add("opacity-70", "cursor-not-allowed");
+    });
+
+    // Automatically convert transaction codes to uppercase.
+    document.getElementById("mpesa-code").addEventListener("input", function () {
+        this.value = this.value.toUpperCase().replace(/\s/g, "");
     });
 </script>
 {% endblock %}

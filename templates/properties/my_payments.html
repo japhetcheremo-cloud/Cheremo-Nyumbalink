@@ -1,3 +1,4 @@
+
 {% extends 'base.html' %}
 {% load static %}
 
@@ -6,81 +7,281 @@
 {% block content %}
 <section class="min-h-[80vh] bg-gray-50 py-12">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
             <div>
-                <span class="text-xs font-bold text-[#00A859] uppercase tracking-widest bg-[#00A859]/10 px-3 py-1 rounded-full border border-[#00A859]/20">M-PESA Till 5927622</span>
-                <h1 class="text-3xl font-extrabold text-brandDark mt-2 font-poppins">Payment History & Receipts</h1>
-                <p class="text-xs text-gray-500 mt-1">View all completed M-PESA transactions for rentals, viewing fees, and service charges.</p>
+                <span class="text-xs font-bold text-[#00A859] uppercase tracking-widest bg-[#00A859]/10 px-3 py-1 rounded-full border border-[#00A859]/20">
+                    M-PESA Till 5927622
+                </span>
+
+                <h1 class="text-3xl font-extrabold text-brandDark mt-2 font-poppins">
+                    Payment History & Receipts
+                </h1>
+
+                <p class="text-xs text-gray-500 mt-1">
+                    Track your PayHero and manual M-PESA payments, receipts, and verification status.
+                </p>
             </div>
-            
-            <a href="{% url 'payment_checkout' %}" class="bg-[#00A859] hover:bg-[#008f4c] text-white font-bold py-3 px-6 rounded-xl transition text-xs shadow-md gold-glow self-start sm:self-auto flex items-center gap-2">
-                <i class="fa-solid fa-plus text-xs"></i> Make New Payment
+
+            <a href="{% url 'payment_checkout' %}"
+               class="bg-[#00A859] hover:bg-[#008f4c] text-white font-bold py-3 px-6 rounded-xl transition text-xs shadow-md gold-glow self-start sm:self-auto flex items-center gap-2">
+                <i class="fa-solid fa-plus text-xs"></i>
+                Make New Payment
             </a>
         </div>
 
-        <!-- Payments Table Card -->
+        <!-- Payments -->
         <div class="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden">
+
             {% if payments %}
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs text-gray-600">
+
                     <thead class="bg-gray-50 text-gray-700 uppercase tracking-wider text-[10px] border-b border-gray-100">
                         <tr>
                             <th class="py-4 px-6">Receipt Code</th>
+                            <th class="py-4 px-6">Payment Method</th>
                             <th class="py-4 px-6">Payment Type</th>
                             <th class="py-4 px-6">Property / Details</th>
                             <th class="py-4 px-6">Phone Number</th>
-                            <th class="py-4 px-6">Till Number</th>
                             <th class="py-4 px-6">Amount</th>
                             <th class="py-4 px-6">Status</th>
+                            <th class="py-4 px-6">Receipt</th>
                             <th class="py-4 px-6">Date</th>
                         </tr>
                     </thead>
+
                     <tbody class="divide-y divide-gray-100 font-medium">
+
                         {% for p in payments %}
-                        <tr class="hover:bg-gray-50/80 transition">
-                            <td class="py-4 px-6 font-bold text-brandDark">
-                                <span class="bg-gray-100 text-brandDark font-mono px-2.5 py-1 rounded-md border border-gray-200">{{ p.mpesa_code }}</span>
+                        <tr class="hover:bg-gray-50/80 transition align-top">
+
+                            <!-- Transaction Code -->
+                            <td class="py-4 px-6">
+                                {% if p.mpesa_code %}
+                                    <span class="bg-gray-100 text-brandDark font-mono px-2.5 py-1 rounded-md border border-gray-200 font-bold whitespace-nowrap">
+                                        {{ p.mpesa_code }}
+                                    </span>
+                                {% elif p.payhero_reference %}
+                                    <span class="font-mono text-gray-700">
+                                        {{ p.payhero_reference }}
+                                    </span>
+                                {% elif p.external_reference %}
+                                    <span class="font-mono text-gray-700">
+                                        {{ p.external_reference }}
+                                    </span>
+                                {% else %}
+                                    <span class="text-gray-400">Awaiting receipt</span>
+                                {% endif %}
                             </td>
+
+                            <!-- Payment Method -->
+                            <td class="py-4 px-6">
+                                {% if p.payment_method == 'manual' %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 whitespace-nowrap">
+                                        <i class="fa-solid fa-receipt mr-1"></i>
+                                        Manual M-PESA
+                                    </span>
+                                {% else %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-100 text-green-700 whitespace-nowrap">
+                                        <i class="fa-solid fa-mobile-screen-button mr-1"></i>
+                                        PayHero STK
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <!-- Payment Type -->
                             <td class="py-4 px-6">
                                 <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-brandBlue/10 text-brandBlue">
                                     {{ p.get_payment_type_display }}
                                 </span>
                             </td>
+
+                            <!-- Property -->
                             <td class="py-4 px-6 font-semibold text-gray-800">
                                 {% if p.property %}
-                                    <a href="{% url 'property_detail' p.property.id %}" class="hover:text-brandBlue underline">{{ p.property.title }}</a>
+                                    <a href="{% url 'property_detail' p.property.id %}"
+                                       class="hover:text-brandBlue underline">
+                                        {{ p.property.title }}
+                                    </a>
                                 {% else %}
                                     General Payment
                                 {% endif %}
                             </td>
-                            <td class="py-4 px-6 font-mono text-gray-500">{{ p.phone_number }}</td>
-                            <td class="py-4 px-6 font-mono font-bold text-[#00A859]">{{ p.till_number }}</td>
-                            <td class="py-4 px-6 font-extrabold text-brandDark font-poppins text-sm">KES {{ p.amount|floatformat:2 }}</td>
-                            <td class="py-4 px-6">
-                                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-100 text-green-700 flex items-center w-max gap-1">
-                                    <i class="fa-solid fa-circle-check"></i> {{ p.get_status_display }}
-                                </span>
+
+                            <!-- Phone -->
+                            <td class="py-4 px-6 font-mono text-gray-500 whitespace-nowrap">
+                                {{ p.phone_number }}
                             </td>
-                            <td class="py-4 px-6 text-gray-400 text-[11px]">{{ p.created_at|date:"M d, Y • H:i" }}</td>
+
+                            <!-- Amount -->
+                            <td class="py-4 px-6 font-extrabold text-brandDark font-poppins text-sm whitespace-nowrap">
+                                KES {{ p.amount|floatformat:2 }}
+                            </td>
+
+                            <!-- Status -->
+                            <td class="py-4 px-6">
+                                {% if p.status == 'completed' %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-100 text-green-700 flex items-center w-max gap-1 whitespace-nowrap">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        Completed
+                                    </span>
+
+                                {% elif p.status == 'pending_verification' %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-yellow-100 text-yellow-800 flex items-center w-max gap-1 whitespace-nowrap">
+                                        <i class="fa-solid fa-clock"></i>
+                                        Awaiting Verification
+                                    </span>
+
+                                {% elif p.status == 'pending' %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 flex items-center w-max gap-1 whitespace-nowrap">
+                                        <i class="fa-solid fa-spinner"></i>
+                                        Pending
+                                    </span>
+
+                                {% elif p.status == 'rejected' %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-100 text-red-700 flex items-center w-max gap-1 whitespace-nowrap">
+                                        <i class="fa-solid fa-circle-xmark"></i>
+                                        Rejected
+                                    </span>
+
+                                {% elif p.status == 'failed' %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-100 text-red-700 flex items-center w-max gap-1 whitespace-nowrap">
+                                        <i class="fa-solid fa-triangle-exclamation"></i>
+                                        Failed
+                                    </span>
+
+                                {% else %}
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
+                                        {{ p.get_status_display }}
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <!-- Receipt -->
+                            <td class="py-4 px-6">
+                                {% if p.receipt_image %}
+                                    <a href="{{ p.receipt_image.url }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="inline-flex items-center gap-1 text-[#00A859] font-bold hover:underline whitespace-nowrap">
+                                        <i class="fa-solid fa-image"></i>
+                                        View Receipt
+                                    </a>
+                                {% else %}
+                                    <span class="text-gray-400">No image</span>
+                                {% endif %}
+                            </td>
+
+                            <!-- Date -->
+                            <td class="py-4 px-6 text-gray-400 text-[11px] whitespace-nowrap">
+                                {{ p.created_at|date:"M d, Y • H:i" }}
+                            </td>
+
                         </tr>
+
+                        <!-- Admin Review Information -->
+                        {% if p.admin_note or p.reviewed_at %}
+                        <tr class="bg-gray-50/70">
+                            <td colspan="9" class="px-6 py-3">
+                                <div class="flex flex-col gap-1 text-[11px]">
+
+                                    {% if p.reviewed_at %}
+                                    <span class="text-gray-500">
+                                        <i class="fa-solid fa-user-shield mr-1"></i>
+                                        Reviewed on {{ p.reviewed_at|date:"M d, Y • H:i" }}
+                                    </span>
+                                    {% endif %}
+
+                                    {% if p.admin_note %}
+                                    <span class="text-gray-700">
+                                        <strong>Administrator note:</strong>
+                                        {{ p.admin_note }}
+                                    </span>
+                                    {% endif %}
+
+                                </div>
+                            </td>
+                        </tr>
+                        {% endif %}
+
                         {% endfor %}
+
                     </tbody>
                 </table>
             </div>
+
             {% else %}
+
+            <!-- Empty State -->
             <div class="p-12 text-center flex flex-col items-center justify-center gap-3">
+
                 <div class="h-16 w-16 rounded-full bg-[#00A859]/10 text-[#00A859] flex items-center justify-center text-3xl">
                     <i class="fa-solid fa-receipt"></i>
                 </div>
-                <h3 class="text-base font-bold text-brandDark">No M-PESA Payments Yet</h3>
-                <p class="text-xs text-gray-400 max-w-sm">When you pay house deposits or viewing fees via Till 5927622, your receipts will appear here.</p>
-                <a href="{% url 'payment_checkout' %}" class="mt-2 bg-[#00A859] text-white text-xs font-bold py-2.5 px-5 rounded-xl shadow">
+
+                <h3 class="text-base font-bold text-brandDark">
+                    No M-PESA Payments Yet
+                </h3>
+
+                <p class="text-xs text-gray-400 max-w-sm">
+                    Your PayHero and manual M-PESA payment records will appear here
+                    after you make a payment.
+                </p>
+
+                <a href="{% url 'payment_checkout' %}"
+                   class="mt-2 bg-[#00A859] hover:bg-[#008f4c] text-white text-xs font-bold py-2.5 px-5 rounded-xl shadow transition">
                     Make a Payment
                 </a>
+
             </div>
+
             {% endif %}
+
+        </div>
+
+        <!-- Payment Status Guide -->
+        <div class="mt-6 bg-white rounded-2xl border border-gray-100 p-5">
+            <h3 class="text-sm font-extrabold text-brandDark mb-3">
+                Understanding Payment Status
+            </h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+
+                <div class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 rounded-full bg-yellow-400"></span>
+                    <span class="text-gray-600">
+                        <strong>Awaiting Verification:</strong>
+                        Manual payment submitted for review.
+                    </span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 rounded-full bg-green-500"></span>
+                    <span class="text-gray-600">
+                        <strong>Completed:</strong>
+                        Payment successfully verified.
+                    </span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 rounded-full bg-red-500"></span>
+                    <span class="text-gray-600">
+                        <strong>Rejected:</strong>
+                        Manual payment was not approved.
+                    </span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 rounded-full bg-blue-500"></span>
+                    <span class="text-gray-600">
+                        <strong>Pending:</strong>
+                        Waiting for payment confirmation.
+                    </span>
+                </div>
+
+            </div>
         </div>
 
     </div>

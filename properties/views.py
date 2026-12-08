@@ -579,6 +579,9 @@ def payment_checkout(request, pk=None):
         )
 
         pay_amount = request.POST.get('amount', amount)
+        payment_method = request.POST.get(
+            'payment_method', 'payhero'
+        ).strip().lower()
 
         clean_phone = re.sub(r'\D', '', phone_number)
 
@@ -592,11 +595,15 @@ def payment_checkout(request, pk=None):
                 request,
                 "Enter a valid Kenyan mobile number, e.g. 0719678760."
             )
-            return redirect(request.path)
+            return redirect(request.get_full_path())
 
         if pay_type not in dict(Payment.PAYMENT_TYPES):
             messages.error(request, "Invalid payment type.")
-            return redirect(request.path)
+            return redirect(request.get_full_path())
+
+        if payment_method not in dict(Payment.PAYMENT_METHODS):
+            messages.error(request, "Invalid payment method.")
+            return redirect(request.get_full_path())
 
         try:
             pay_amount = Decimal(str(pay_amount))
@@ -613,7 +620,84 @@ def payment_checkout(request, pk=None):
                 request,
                 "Enter a valid whole-number payment amount."
             )
-            return redirect(request.path)
+            return redirect(request.get_full_path())
+
+        # --------------------------------------------------
+        # MANUAL M-PESA PAYMENT SUBMISSION
+        # --------------------------------------------------
+
+        if payment_method == 'manual':
+            mpesa_code = request.POST.get(
+                'mpesa_code', ''
+            ).strip().upper()
+
+            receipt_image = request.FILES.get('receipt_image')
+
+            if not mpesa_code:
+                messages.error(
+                    request,
+                    "Enter your M-PESA transaction code."
+                )
+                return redirect(request.get_full_path())
+
+            if not re.fullmatch(r'[A-Z0-9]{8,20}', mpesa_code):
+                messages.error(
+                    request,
+                    "Enter a valid M-PESA transaction code."
+                )
+                return redirect(request.get_full_path())
+
+            if Payment.objects.filter(
+                mpesa_code__iexact=mpesa_code
+            ).exclude(mpesa_code__isnull=True).exclude(
+                mpesa_code=''
+            ).exists():
+                messages.error(
+                    request,
+                    "This M-PESA transaction code has already been submitted."
+                )
+                return redirect(request.get_full_path())
+
+            if receipt_image:
+                if receipt_image.size > 5 * 1024 * 1024:
+                    messages.error(
+                        request,
+                        "Receipt image must not exceed 5 MB."
+                    )
+                    return redirect(request.get_full_path())
+
+                if not receipt_image.content_type.startswith('image/'):
+                    messages.error(
+                        request,
+                        "Upload a valid receipt image."
+                    )
+                    return redirect(request.get_full_path())
+
+            Payment.objects.create(
+                user=request.user,
+                property=property_obj,
+                amount=pay_amount,
+                phone_number=clean_phone,
+                mpesa_code=mpesa_code,
+                payment_method='manual',
+                receipt_image=receipt_image,
+                external_reference=None,
+                till_number='5927622',
+                payment_type=pay_type,
+                status='pending_verification',
+            )
+
+            messages.success(
+                request,
+                "Your manual M-PESA payment details have been submitted. "
+                "Your payment is awaiting admin verification."
+            )
+
+            return redirect('my_payments')
+
+        # --------------------------------------------------
+        # PAYHERO STK PUSH
+        # --------------------------------------------------
 
         basic_auth = os.environ.get('PAYHERO_BASIC_AUTH', '').strip()
         channel_id = os.environ.get('PAYHERO_CHANNEL_ID', '').strip()
@@ -625,7 +709,7 @@ def payment_checkout(request, pk=None):
                 "Payment service is not fully configured. "
                 "Please contact support."
             )
-            return redirect(request.path)
+            return redirect(request.get_full_path())
 
         payment = None
 
@@ -642,6 +726,7 @@ def payment_checkout(request, pk=None):
                 amount=pay_amount,
                 phone_number=clean_phone,
                 mpesa_code='',
+                payment_method='payhero',
                 external_reference=external_reference,
                 till_number='5927622',
                 payment_type=pay_type,
@@ -753,7 +838,8 @@ def payhero_callback(request):
             )
 
         payment = Payment.objects.filter(
-            external_reference=external_reference
+            external_reference=external_reference,
+            payment_method='payhero'
         ).first()
 
         if not payment:
